@@ -1,0 +1,16 @@
+# Not a package: the program is glyphh.json and program.py, deployed by commit to a rrotor. This file only
+# configures the tools its tests and checks run with (see README.md, "Tests").
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+extend-exclude = [".rrotor"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.ruff.lint.isort]
+known-third-party = ["rrotor"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider --import-mode=importlib"

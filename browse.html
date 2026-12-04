@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MCP directory</title>
+<style>
+  :root { color-scheme: dark; --bg: #0b0b0d; --panel: #15151a; --line: #26262e; --text: #f2f2f4; --label: #a3a3ad; --accent: #8b7bff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 4px; }
+  .sub { color: var(--label); margin-bottom: 16px; }
+  input { width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; }
+  table { width: 100%; border-collapse: collapse; margin-top: 14px; }
+  th { text-align: left; color: var(--label); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  td { padding: 9px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr.row { cursor: pointer; } tr.row:hover td { background: var(--panel); }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); color: var(--label); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-top: 14px; }
+  .label { color: var(--label); font-size: 12px; }
+  a { color: var(--accent); cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>MCP directory</h1>
+<div class="sub">Public MCP servers from the official registry and the modelcontextprotocol/servers README, and those people added. Select one to see it whole.</div>
+<input id="q" placeholder="Search by name, description or publisher">
+<div id="out"></div>
+<script>
+const out = document.getElementById("out");
+const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const link = (u) => u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>` : "";
+const pill = (v) => v ? `<span class="pill">${esc(v)}</span>` : "";
+const dataOf = (r) => (r && r.data) || r || {};
+
+function list(d) {
+  const rows = (d.servers || []).map((s) => { const p = s.props || {}; return `<tr class="row" data-key="${esc(s.key)}">
+    <td>${esc(s.title)}<div class="label">${esc(p.publisher)}</div></td><td>${esc(p.transport)}</td>
+    <td>${pill(p.origin)} ${p.status && p.status !== "active" ? pill(p.status) : ""}</td><td class="label">${esc(s.snippet || "")}</td></tr>`; });
+  out.innerHTML = `<table><tr><th>Server</th><th>Transport</th><th></th><th></th></tr>${rows.join("")}</table>
+    <div class="label" style="margin-top:8px">${esc(d.count)} servers${d.q ? ` for “${esc(d.q)}”` : ""}</div>`;
+  out.querySelectorAll("tr.row").forEach((tr) => tr.onclick = () => show({ key: tr.dataset.key }));
+}
+
+function one(s) {
+  const p = s.props || {}, outs = s.out || [], ins = s.in || [];
+  const by = (rel) => outs.filter((e) => e.rel === rel);
+  const tools = by("has_tool").map((t) => `<tr><td>${esc(t.title)}</td><td class="label">${esc(t.text)}</td></tr>`);
+  const fixes = ins.filter((e) => e.rel === "corrects").map((e) => `<tr class="row" data-key="${esc(e.key)}"><td>${esc(e.title)}</td><td class="label">by ${esc((e.props || {}).contributed_by)}</td></tr>`);
+  out.innerHTML = `<p><a id="back">All servers</a></p>
+    <div class="card"><h1>${esc(s.title)}</h1><div class="label">${esc(s.key)} ${pill(p.origin)} ${pill(p.status)}</div><p>${esc(s.text)}</p></div>
+    <div class="card"><div class="label">How it is reached</div>${esc(p.transport) || "not said"}${p.remote_url ? " · " + link(p.remote_url) : ""}${p.packages ? `<div class="label">${esc(p.packages)}</div>` : ""}</div>
+    <div class="card"><div class="label">Where</div>${link(p.repo_url)} ${link(p.website_url)}
+      <div class="label">Listed in ${by("listed_in").map((e) => esc(e.title || e.key)).join(", ")} · by ${by("by").map((e) => esc(e.key)).join(", ") || "not said"}</div>
+      ${p.contributed_by ? `<div class="label">Contributed by ${esc(p.contributed_by)} on ${esc(p.contributed_at)}${p.corrects ? ", correcting " + esc(p.corrects) : ""}</div>` : ""}</div>
+    ${tools.length ? `<div class="card"><div class="label">Tools</div><table>${tools.join("")}</table></div>` : ""}
+    ${fixes.length ? `<div class="card"><div class="label">Corrections sent</div><table>${fixes.join("")}</table></div>` : ""}`;
+  document.getElementById("back").onclick = () => show({});
+  out.querySelectorAll("tr.row").forEach((tr) => tr.onclick = () => show({ key: tr.dataset.key }));
+}
+
+const render = (r) => { const d = dataOf(r); d.server ? one(d.server) : list(d); };
+async function show(inputs) { try { render(await rrotor.call("browse", inputs)); } catch (e) { out.textContent = e.message; } }
+let timer;
+document.getElementById("q").oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => show({ q: e.target.value }), 250); };
+window.addEventListener("rrotor:result", (e) => render(e.detail));
+if (window.rrotor && rrotor.result) render(rrotor.result);
+</script>
+</body>
+</html>

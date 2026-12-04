@@ -1,0 +1,31 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The rrotor SDK (standard library only) the program imports, from rrotor 1.1.0's release commit.
+      - uses: actions/checkout@v4
+        with:
+          repository: glyphh-ai/rrotor
+          ref: 6d3507c7b248c2bcede3bdbdd90d2cc947d21adb
+          path: .rrotor
+          sparse-checkout: src/rrotor
+      - uses: astral-sh/setup-uv@v6
+      - name: Lint
+        run: |
+          uvx ruff check .
+          uvx ruff format --check .
+      - name: Tests
+        env:
+          PYTHONPATH: .rrotor/src
+        run: uv run --no-project --python 3.13 --with pytest --with duckdb==2.0.1 python -m pytest -q

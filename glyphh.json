@@ -1,0 +1,118 @@
+{
+  "name": "mcp_directory",
+  "version": 1,
+  "description": "An open directory of public MCP servers: the official MCP registry and the modelcontextprotocol/servers README, crawled each day into a knowledge graph, with entries anyone signed in may add or correct",
+  "python": "3.13",
+  "duck": "write",
+  "graph": "write",
+  "hosts": ["registry.modelcontextprotocol.io", "raw.githubusercontent.com"],
+  "contract": {
+    "classifications": ["SOURCE", "PUBLISH", "PRESENT"],
+    "purpose": "Keep one open, searchable directory of public MCP servers: who publishes each, where its code is, how it is reached, and the listings it is in, crawled daily from public listings and added to by the people who use it",
+    "produces": [
+      "duck:mcp_directory/servers",
+      "graph:mcp_server",
+      "graph:listing",
+      "graph:publisher",
+      "graph:repository",
+      "graph:tool",
+      "graph:ruleset"
+    ],
+    "side_effects": "internal",
+    "idempotent": true
+  },
+  "datasets": {
+    "servers": {
+      "key": ["key"],
+      "columns": {
+        "key": "varchar",
+        "name": "varchar",
+        "title": "varchar",
+        "description": "varchar",
+        "version": "varchar",
+        "repo_url": "varchar",
+        "website_url": "varchar",
+        "transport": "varchar",
+        "remote_url": "varchar",
+        "packages": "varchar",
+        "publisher": "varchar",
+        "source": "varchar",
+        "section": "varchar",
+        "status": "varchar",
+        "updated_at": "varchar"
+      },
+      "checks": [
+        "length(trim(name)) > 0",
+        "source in ('official_registry', 'modelcontextprotocol_servers')",
+        "remote_url is null or remote_url like 'http%'"
+      ],
+      "rules": "ruleset/mcp_directory_servers",
+      "freshness": "P2D"
+    }
+  },
+  "functions": {
+    "crawl": {
+      "writes": true,
+      "description": "Read the official MCP registry (whole the first time, 300 pages a run, then what changed since) and the modelcontextprotocol/servers README, publish the servers dataset, then write each server to the graph with its listing, publisher and repository",
+      "inputs": {
+        "type": "object",
+        "properties": { "full": { "type": "boolean", "description": "Begin reading the whole registry again (300 pages a run), not only what changed since the last crawl" } },
+        "additionalProperties": false
+      },
+      "outputs": { "type": "object" }
+    },
+    "suggest": {
+      "writes": true,
+      "approvals": ["send"],
+      "description": "Add an MCP server to the directory, or correct one already in it: kept as a contributed entry under the contributor's name, beside what the crawl found and never over it. Asks the contributor to confirm the entry first",
+      "inputs": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The server's name" },
+          "contributor": { "type": "string", "minLength": 1, "maxLength": 100, "description": "Who sends it: a GitHub handle or a name, shown with the entry" },
+          "description": { "type": "string", "maxLength": 2000 },
+          "repo_url": { "type": "string", "maxLength": 500, "pattern": "^https://" },
+          "website_url": { "type": "string", "maxLength": 500, "pattern": "^https://" },
+          "remote_url": { "type": "string", "maxLength": 500, "pattern": "^https?://", "description": "Where a remote server is reached, if it is one" },
+          "transport": { "enum": ["stdio", "streamable-http", "sse"] },
+          "publisher": { "type": "string", "maxLength": 200, "description": "Who publishes the server, as the registry names a namespace (io.github.<owner>) or plainly" },
+          "corrects": { "type": "string", "maxLength": 300, "description": "The key of the directory's entry this corrects (as browse shows it); none for a new server" },
+          "tools": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+                "description": { "type": "string", "maxLength": 1000 }
+              },
+              "required": ["name"],
+              "additionalProperties": false
+            }
+          },
+          "note": { "type": "string", "maxLength": 2000, "description": "Anything else: what a correction changes, and why" }
+        },
+        "required": ["name", "contributor"],
+        "additionalProperties": false
+      },
+      "outputs": { "type": "object" }
+    },
+    "browse": {
+      "writes": false,
+      "ui": "browse.html",
+      "description": "The directory: the servers whose words hold q (or the newest), or one server whole with its listings, publisher, repository, tools and the corrections sent for it",
+      "inputs": {
+        "type": "object",
+        "properties": {
+          "q": { "type": "string", "maxLength": 200 },
+          "key": { "type": "string", "maxLength": 300 },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 100 }
+        },
+        "additionalProperties": false
+      },
+      "outputs": { "type": "object" }
+    }
+  },
+  "limits": { "seconds": 3600, "memory_mb": 1024 },
+  "schedules": [{ "function": "crawl", "cron": "17 4 * * *", "tz": "UTC", "name": "each_day" }]
+}
